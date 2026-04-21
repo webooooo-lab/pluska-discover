@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pluska.sk – Google Discover audit</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#111827; --soft:#1f2937; --line:#334155;
+    --text:#e5e7eb; --muted:#94a3b8; --accent:#3b82f6;
+    --ok:#10b981; --warn:#f59e0b; --bad:#ef4444;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.45}
+  header{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel)}
+  header h1{font-size:18px;margin:0;font-weight:600}
+  header .meta{color:var(--muted);font-size:13px}
+  main{padding:18px 22px;max-width:1400px;margin:0 auto}
+  .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 14px}
+  button{background:var(--accent);color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:14px}
+  button.secondary{background:var(--soft);color:var(--text);border:1px solid var(--line)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  input[type=password],input[type=text]{padding:10px 12px;border-radius:6px;border:1px solid var(--line);background:var(--soft);color:var(--text);font-size:14px;min-width:240px}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:14px}
+  thead th{background:var(--soft);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);font-weight:600;color:#cbd5e1;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+  tbody td{padding:12px;border-bottom:1px solid #1e293b;vertical-align:top}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:#0b1220}
+  td.title a{color:var(--text);text-decoration:none;font-weight:500}
+  td.title a:hover{color:var(--accent);text-decoration:underline}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-right:6px;white-space:nowrap}
+  .pill.ok{background:rgba(16,185,129,.15);color:var(--ok);border:1px solid rgba(16,185,129,.4)}
+  .pill.warn{background:rgba(245,158,11,.15);color:var(--warn);border:1px solid rgba(245,158,11,.4)}
+  .pill.bad{background:rgba(239,68,68,.15);color:var(--bad);border:1px solid rgba(239,68,68,.4)}
+  .issues{margin-top:6px;color:var(--muted);font-size:13px}
+  .issues ul{margin:4px 0 0 18px;padding:0}
+  .summary{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 18px;min-width:140px}
+  .card .num{font-size:24px;font-weight:700}
+  .card .lbl{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+  #status{margin-left:auto;color:var(--muted);font-size:13px}
+  /* gate */
+  .gate{position:fixed;inset:0;background:#0f172a;display:flex;align-items:center;justify-content:center;z-index:50}
+  .gate .box{background:var(--panel);border:1px solid var(--line);padding:28px;border-radius:10px;width:min(360px,92vw);box-shadow:0 10px 30px rgba(0,0,0,.4)}
+  .gate h2{margin:0 0 6px;font-size:18px}
+  .gate p{margin:0 0 16px;color:var(--muted);font-size:14px}
+  .gate .err{color:var(--bad);font-size:13px;margin-top:8px;min-height:18px}
+  .gate input{width:100%;margin-bottom:10px}
+  .gate button{width:100%}
+  details{margin-top:6px}
+  details summary{cursor:pointer;color:var(--muted);font-size:12px}
+  .legend{font-size:12px;color:var(--muted);margin-top:14px}
+  .legend code{background:var(--soft);padding:1px 6px;border-radius:4px;color:#cbd5e1}
+  td.date,td.time{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+
+<!-- Password gate -->
+<div id="gate" class="gate">
+  <form class="box" id="gateForm" autocomplete="off">
+    <h2>Prístup chránený heslom</h2>
+    <p>Zadaj heslo na zobrazenie auditu článkov z pluska.sk.</p>
+    <input id="pw" type="password" placeholder="Heslo" autofocus>
+    <button type="submit">Vstúpiť</button>
+    <div id="gateErr" class="err"></div>
+  </form>
+</div>
+
+<header>
+  <div>
+    <h1>Pluska.sk – Google Discover audit</h1>
+    <div class="meta">RSS: <code>https://www1.pluska.sk/rss.xml</code></div>
+  </div>
+  <div id="status">Pripravené</div>
+</header>
+
+<main id="app" hidden>
+  <div class="toolbar">
+    <button id="reload">Obnoviť RSS</button>
+    <button id="exportCsv" class="secondary">Stiahnuť CSV</button>
+    <input id="filter" type="text" placeholder="Filtrovať podľa nadpisu…">
+  </div>
+
+  <div class="summary" id="summary"></div>
+
+  <table id="tbl">
+    <thead>
+      <tr>
+        <th style="width:46%">Nadpis</th>
+        <th style="width:110px">Dátum</th>
+        <th style="width:80px">Čas</th>
+        <th>Komentár ku Google Discover</th>
+      </tr>
+    </thead>
+    <tbody id="rows">
+      <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px">Načítavam…</td></tr>
+    </tbody>
+  </table>
+
+  <div class="legend">
+    <strong>Hodnotenie:</strong>
+    <span class="pill ok">OK</span> spĺňa pravidlá
+    <span class="pill warn">RIZIKO</span> možný problém
+    <span class="pill bad">NEVYHOVUJE</span> jasný rozpor s pravidlami Discover.
+    Hodnotenie je heuristické a vychádza z aktuálnych zásad Google Discover (klamlivé/clickbait nadpisy, ALL CAPS, prehnaná interpunkcia, manipulatívne formulácie, vágnosť, vzbudzovanie zvedavosti bez informácie, šokujúce/senzačné formulácie atď.).
+  </div>
+</main>
+
+<script>
+/* ---------- Password gate (client-side only) ---------- */
+const PASSWORD = "pluska";
+const gate = document.getElementById("gate");
+const app  = document.getElementById("app");
+document.getElementById("gateForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const v = document.getElementById("pw").value;
+  if (v === PASSWORD) {
+    sessionStorage.setItem("pluska_ok", "1");
+    unlock();
+  } else {
+    document.getElementById("gateErr").textContent = "Nesprávne heslo.";
+  }
+});
+function unlock(){ gate.style.display="none"; app.hidden=false; loadFeed(); }
+if (sessionStorage.getItem("pluska_ok")==="1") unlock();
+
+/* ---------- RSS loading via CORS proxy (browser-side) ---------- */
+const RSS_URL = "https://www1.pluska.sk/rss.xml";
+const PROXIES = [
+  url => "https://api.allorigins.win/raw?url=" + encodeURIComponent(url),
+  url => "https://corsproxy.io/?" + encodeURIComponent(url),
+  url => "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(url)
+];
+
+async function fetchRss(){
+  let lastErr;
+  for (const p of PROXIES){
+    try{
+      const r = await fetch(p(RSS_URL), {cache:"no-store"});
+      if(!r.ok) throw new Error("HTTP "+r.status);
+      const txt = await r.text();
+      if (txt && txt.includes("<item")) return txt;
+      throw new Error("Prázdna odpoveď");
+    }catch(e){ lastErr=e; }
+  }
+  throw lastErr || new Error("Nepodarilo sa stiahnuť RSS");
+}
+
+function parseRss(xmlText){
+  const doc = new DOMParser().parseFromString(xmlText, "text/xml");
+  const items = [...doc.querySelectorAll("item")];
+  return items.map(it => ({
+    title: (it.querySelector("title")?.textContent || "").trim(),
+    link:  (it.querySelector("link")?.textContent || "").trim(),
+    pubDate: (it.querySelector("pubDate")?.textContent || "").trim(),
+    desc:  (it.querySelector("description")?.textContent || "").trim()
+  }));
+}
+
+/* ---------- Google Discover heuristic checker ---------- */
+/* Pravidlá Google Discover (zhrnuté): zakazujú/penalizujú clickbait,
+   manipulatívne nadpisy, prehnanú senzáciu, ALL CAPS, vulgarizmy,
+   nadpisy bez informácie ("musíte vidieť"), zavádzanie, falošné sľuby. */
+const CLICKBAIT_PHRASES = [
+  "neuveriteľn", "šok", "šokujúc", "šokuje", "musíte vidieť", "neuveríte",
+  "uveríte", "nikto nečakal", "toto sa stane", "toto musíte", "ostali v šoku",
+  "ostala v šoku", "pravda o", "celá pravda", "dôvod vás", "to vás dostane",
+  "konečne pravda", "obrovský", "obrovská", "úplne", "totálny", "totálna",
+  "drsný odkaz", "drsná odpoveď", "tvrdé slová", "ostrý odkaz",
+  "neskutočn", "tragéd", "hrôza", "katastrofa", "skandál", "bomba",
+  "vyšlo najavo", "nevyšlo to", "pozrite, čo", "pozrite sa, čo",
+  "fotka, ktorá", "video, ktoré", "zábery, ktoré"
+];
+const VAGUE_TEASERS = [
+  "toto je dôvod", "preto", "z tohto dôvodu", "takto to dopadlo",
+  "takto vyzerá", "tu je odpoveď", "konečne sa dozviete", "toto sa deje"
+];
+const SENSATIONAL = ["smrť","zomrel","zomrela","mŕtvy","mŕtva","tragická","brutáln","krutý","krutá"];
+
+function evaluateDiscover(title){
+  const issues = [];
+  const t = (title || "").trim();
+  const lower = t.toLowerCase();
+
+  // ALL CAPS slová (bez krátkych skratiek)
+  const capsWords = (t.match(/\b[A-ZÁČĎÉÍĽĹŇÓÔŔŠŤÚÝŽ]{4,}\b/g) || []);
+  if (capsWords.length >= 1) issues.push({sev:"bad", txt:"Slová písané VEĽKÝMI PÍSMENAMI (" + capsWords.slice(0,3).join(", ") + ") – Discover penalizuje krik v nadpise."});
+
+  // Excesívna interpunkcia
+  if (/!{2,}|\?{2,}|!\?|\?!/.test(t)) issues.push({sev:"bad", txt:"Prehnaná interpunkcia (!! / ?? / !?) – znak clickbaitu."});
+  else if ((t.match(/!/g)||[]).length >= 1 && t.length < 80) issues.push({sev:"warn", txt:"Výkričník v nadpise – môže pôsobiť senzačne."});
+
+  // Clickbait frázy
+  const cb = CLICKBAIT_PHRASES.filter(p => lower.includes(p));
+  if (cb.length) issues.push({sev:"bad", txt:"Clickbait formulácie: „" + cb.slice(0,3).join("“, „") + "“ – v rozpore s pravidlami Discover (klamlivé/preháňajúce nadpisy)."});
+
+  // Vágne „teasery“ bez informácie
+  const vt = VAGUE_TEASERS.filter(p => lower.includes(p));
+  if (vt.length) issues.push({sev:"warn", txt:"Vágna formulácia „" + vt[0] + "“ – Discover odporúča konkrétne, popisné nadpisy."});
+
+  // Curiosity gap (tri bodky / „toto" + ukončenie)
+  if (/\.\.\.|…/.test(t) && t.length < 90) issues.push({sev:"warn", txt:"Tri bodky / nedopovedaný nadpis – curiosity gap, Discover odporúča úplnú informáciu."});
+  if (/^toto\b/i.test(t) || /\btoto( je| sa| vám| ho| ju| ich)/i.test(lower)) issues.push({sev:"warn", txt:"Ukazovacie „toto…“ bez konkrétnej informácie – typický Discover problém."});
+
+  // Senzačné/morbídne výrazy
+  const sn = SENSATIONAL.filter(p => lower.includes(p));
+  if (sn.length) issues.push({sev:"warn", txt:"Senzačné/citlivé slová (" + sn.slice(0,3).join(", ") + ") – Discover môže obmedziť distribúciu, ak je nadpis prehnaný."});
+
+  // Veľmi krátky nadpis
+  if (t.length > 0 && t.length < 25) issues.push({sev:"warn", txt:"Veľmi krátky nadpis (" + t.length + " znakov) – môže byť nedostatočne popisný."});
+  // Veľmi dlhý nadpis
+  if (t.length > 110) issues.push({sev:"warn", txt:"Veľmi dlhý nadpis (" + t.length + " znakov) – v Discover sa skráti."});
+
+  // Otázka v nadpise bez odpovede
+  if (/\?\s*$/.test(t)) issues.push({sev:"warn", txt:"Nadpis je otázka – Discover preferuje vyhlasovacie, informatívne nadpisy."});
+
+  // Vulgarizmy/explicit
+  if (/\b(kurv|deb[il]|sviň|hovad)/i.test(lower)) issues.push({sev:"bad", txt:"Vulgarizmus v nadpise – v rozpore so zásadami obsahu pre Discover."});
+
+  // Verdikt
+  let verdict = "ok";
+  if (issues.some(i => i.sev === "bad")) verdict = "bad";
+  else if (issues.length >= 2) verdict = "bad";
+  else if (issues.length === 1) verdict = "warn";
+
+  return { verdict, issues };
+}
+
+/* ---------- Render ---------- */
+const fmtDate = d => d.toLocaleDateString("sk-SK", {day:"2-digit", month:"2-digit", year:"numeric"});
+const fmtTime = d => d.toLocaleTimeString("sk-SK", {hour:"2-digit", minute:"2-digit"});
+
+let CACHE = [];
+
+async function loadFeed(){
+  const status = document.getElementById("status");
+  const rows = document.getElementById("rows");
+  status.textContent = "Sťahujem RSS…";
+  rows.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px">Načítavam…</td></tr>`;
+  try{
+    const xml = await fetchRss();
+    const items = parseRss(xml);
+    CACHE = items.map(it => {
+      const d = it.pubDate ? new Date(it.pubDate) : null;
+      const ev = evaluateDiscover(it.title);
+      return {...it, dateObj:d, ev};
+    });
+    render();
+    status.textContent = "Načítané: " + CACHE.length + " článkov · " + new Date().toLocaleTimeString("sk-SK");
+  }catch(e){
+    status.textContent = "Chyba pri načítaní";
+    rows.innerHTML = `<tr><td colspan="4" style="color:var(--bad);padding:18px">
+      Nepodarilo sa stiahnuť RSS: ${e.message}.<br>
+      <small>Skús kliknúť na „Obnoviť RSS“ – stránka skúša viacero verejných CORS proxy serverov (allorigins, corsproxy, codetabs).</small>
+    </td></tr>`;
+  }
+}
+
+function render(){
+  const q = (document.getElementById("filter").value || "").toLowerCase();
+  const list = CACHE.filter(x => x.title.toLowerCase().includes(q));
+  const rows = document.getElementById("rows");
+  rows.innerHTML = list.map(x => {
+    const date = x.dateObj && !isNaN(x.dateObj) ? fmtDate(x.dateObj) : "—";
+    const time = x.dateObj && !isNaN(x.dateObj) ? fmtTime(x.dateObj) : "—";
+    const pillClass = x.ev.verdict === "ok" ? "ok" : x.ev.verdict === "warn" ? "warn" : "bad";
+    const pillTxt = x.ev.verdict === "ok" ? "OK" : x.ev.verdict === "warn" ? "RIZIKO" : "NEVYHOVUJE";
+    const issues = x.ev.issues.length
+      ? `<div class="issues"><ul>${x.ev.issues.map(i=>`<li>${escapeHtml(i.txt)}</li>`).join("")}</ul></div>`
+      : `<div class="issues">Nadpis je vecný, popisný a bez prvkov clickbaitu – v súlade s pravidlami Google Discover.</div>`;
+    return `<tr>
+      <td class="title"><a href="${x.link}" target="_blank" rel="noopener">${escapeHtml(x.title)}</a></td>
+      <td class="date">${date}</td>
+      <td class="time">${time}</td>
+      <td><span class="pill ${pillClass}">${pillTxt}</span>${issues}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px">Žiadne výsledky</td></tr>`;
+
+  // summary
+  const total = CACHE.length;
+  const ok = CACHE.filter(x=>x.ev.verdict==="ok").length;
+  const warn = CACHE.filter(x=>x.ev.verdict==="warn").length;
+  const bad = CACHE.filter(x=>x.ev.verdict==="bad").length;
+  document.getElementById("summary").innerHTML = `
+    <div class="card"><div class="num">${total}</div><div class="lbl">Článkov</div></div>
+    <div class="card"><div class="num" style="color:var(--ok)">${ok}</div><div class="lbl">OK</div></div>
+    <div class="card"><div class="num" style="color:var(--warn)">${warn}</div><div class="lbl">Riziko</div></div>
+    <div class="card"><div class="num" style="color:var(--bad)">${bad}</div><div class="lbl">Nevyhovuje</div></div>
+  `;
+}
+
+function escapeHtml(s){return (s||"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
+
+document.getElementById("reload").addEventListener("click", loadFeed);
+document.getElementById("filter").addEventListener("input", render);
+document.getElementById("exportCsv").addEventListener("click", () => {
+  if (!CACHE.length) return;
+  const head = ["Nadpis","Datum","Cas","Hodnotenie","Komentar","URL"];
+  const rows = CACHE.map(x => [
+    x.title,
+    x.dateObj ? fmtDate(x.dateObj) : "",
+    x.dateObj ? fmtTime(x.dateObj) : "",
+    x.ev.verdict.toUpperCase(),
+    x.ev.issues.map(i=>i.txt).join(" | ") || "OK – bez výhrad",
+    x.link
+  ]);
+  const csv = [head, ...rows].map(r => r.map(v => `"${(v||"").toString().replace(/"/g,'""')}"`).join(";")).join("\n");
+  const blob = new Blob(["\uFEFF" + csv], {type:"text/csv;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "pluska-discover.csv";
+  a.click();
+});
+</script>
+</body>
+</html>
